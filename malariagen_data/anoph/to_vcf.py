@@ -68,40 +68,6 @@ def _format_int(value) -> str:
     return "." if value < 0 else str(int(value))
 
 
-def _validate_single_sample_selection(
-    *,
-    sample_sets: base_params.sample_sets,
-    sample_query: base_params.sample_query,
-) -> None:
-    """
-    Validate that `sample_sets` and `sample_query` are provided and
-    together specify a single sample, which is the only usage that
-    `snp_calls_to_vcf()` currently supports. A VCF file is only
-    meaningful with respect to an explicit sample basis for its calls,
-    so both parameters are required; and because the only current use
-    case is generating a per-sample VCF for IGV, `sample_query` is
-    required to select exactly one sample.
-    """
-    if not sample_sets:
-        raise ValueError(
-            "sample_sets must be provided and non-empty: a VCF must be "
-            "generated against an explicit set of samples."
-        )
-    if not sample_query or not sample_query.strip():
-        raise ValueError(
-            "sample_query must be provided and non-empty, and must "
-            "select a single sample (see snp_calls_to_vcf() docs)."
-        )
-    if not _SINGLE_SAMPLE_QUERY_PATTERN.match(sample_query):
-        raise ValueError(
-            f"sample_query {sample_query!r} does not select a single "
-            "sample. snp_calls_to_vcf() only supports exporting a "
-            "single sample at a time (its current use case is "
-            "generating a per-sample VCF for IGV); sample_query must be "
-            "of the form \"sample_id == '<sample_id>'\"."
-        )
-
-
 class SnpVcfExporter(
     AnophelesSnpData,
 ):
@@ -142,9 +108,7 @@ class SnpVcfExporter(
         self,
         output_path: vcf_params.vcf_output_path,
         region: base_params.regions,
-        sample_sets: base_params.sample_sets,
-        sample_query: base_params.sample_query,
-        sample_query_options: Optional[base_params.sample_query_options] = None,
+        sample_id: base_params.sample_id,
         site_mask: Optional[base_params.site_mask] = None,
         max_region_size: vcf_params.vcf_max_region_size = 1_000_000,
         inline_array: base_params.inline_array = base_params.inline_array_default,
@@ -152,9 +116,6 @@ class SnpVcfExporter(
         overwrite: plink_params.overwrite = False,
         fields: vcf_params.vcf_fields = ("GT",),
     ) -> str:
-        _validate_single_sample_selection(
-            sample_sets=sample_sets, sample_query=sample_query
-        )
         if not output_path.endswith(".vcf.gz"):
             raise ValueError(
                 "output_path must end with .vcf.gz: output is BGZF-compressed."
@@ -184,6 +145,7 @@ class SnpVcfExporter(
             )
 
         # Canonicalise the field order to _FIELD_ORDER
+        # re order to match _FIELD_ORDER if user has not provided in order
         fields = tuple(f for f in _FIELD_ORDER if f in fields)
 
         if os.path.exists(output_path) and not overwrite:
@@ -191,30 +153,12 @@ class SnpVcfExporter(
 
         ds = self.snp_calls(
             region=region,
-            sample_sets=sample_sets,
-            sample_query=sample_query,
-            sample_query_options=sample_query_options,
+            sample_id=sample_id,
             site_mask=site_mask,
             inline_array=inline_array,
             chunks=chunks,
         )
 
-        # Confirm inputs actually resolved to exactly
-        # one sample within the given sample_sets
-        # checked defensively rather than silently written
-        # out as a multi-sample VCF.
-        n_samples_selected = ds.sizes["samples"]
-        if n_samples_selected != 1:
-            raise ValueError(
-                f"sample_query {sample_query!r} selected "
-                f"{n_samples_selected} samples from sample_sets "
-                f"{sample_sets!r}, expected exactly 1."
-            )
-
-        sample_id = ds["sample_id"].values[0]
-        sample_id = (
-            sample_id.decode() if hasattr(sample_id, "decode") else str(sample_id)
-        )
         contigs = ds.attrs.get("contigs", self.contigs)
 
         # Determine which extra fields to include.
@@ -244,6 +188,7 @@ class SnpVcfExporter(
             contig_data = ds["variant_contig"].data
             allele_data = ds["variant_allele"].data
 
+            # if gq, ad, or mq to be included, get corresponding arrays
             optional_arrays = self._get_optional_data(
                 include_gq, include_ad, include_mq, ds
             )
@@ -267,6 +212,7 @@ class SnpVcfExporter(
                     lines = []
                     for j in range(variant_chunk_data.gt_chunk.shape[0]):
                         genotype_data = variant_chunk_data.gt_chunk[j, 0]
+                        # no genotype data for this variant in this sample, so skip it
                         if np.array_equal(genotype_data, (0, 0)):
                             continue
                         chrom = contigs[variant_chunk_data.contig_chunk[j]]
@@ -396,31 +342,27 @@ class SnpVcfExporter(
         self, include_gq: bool, include_ad: bool, include_mq: bool, ds: xr.Dataset
     ) -> dict[str, da.Array]:
         # Optional field arrays — may not exist in all datasets.
+        # If present, set them
         gq_data = None
         ad_data = None
         mq_data = None
+        optional_arrays = {}
         if include_gq:
             try:
                 gq_data = ds["call_GQ"].data
+                optional_arrays["GQ"] = gq_data
             except KeyError:
                 pass
         if include_ad:
             try:
                 ad_data = ds["call_AD"].data
+                optional_arrays["AD"] = ad_data
             except KeyError:
                 pass
         if include_mq:
             try:
                 mq_data = ds["call_MQ"].data
+                optional_arrays["MQ"] = mq_data
             except KeyError:
                 pass
-        # Which optional fields were requested, so we know what to
-        # fetch (and where to put the results) for each chunk below.
-        optional_arrays = {}
-        if gq_data is not None:
-            optional_arrays["GQ"] = gq_data
-        if ad_data is not None:
-            optional_arrays["AD"] = ad_data
-        if mq_data is not None:
-            optional_arrays["MQ"] = mq_data
         return optional_arrays
