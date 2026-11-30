@@ -118,8 +118,8 @@ def _synthetic_snp_calls(sample, contig, call_genotype, positions):
 @parametrize_with_cases("fixture,api", cases=".")
 def test_vcf_exporter(fixture, api: SnpVcfExporter, tmp_path):
     region = random.choice(api.contigs)
-    all_sample_ids = api.sample_sets()["sample_id"].to_list()
-    sample_sets = random.sample(all_sample_ids, min(2, len(all_sample_ids)))
+    all_sample_sets = api.sample_sets()["sample_set"].to_list()
+    sample_sets = random.sample(all_sample_sets, min(2, len(all_sample_sets)))
     site_mask = random.choice((None,) + api.site_mask_ids)
     sample_id, sample_query = _pick_single_sample_query(api, sample_sets)
 
