@@ -11,7 +11,6 @@ from functools import wraps
 from inspect import getcallargs
 from textwrap import dedent, fill
 from typing import IO, Dict, Hashable, List, Mapping, Optional, Tuple, Union, Callable
-from urllib.parse import unquote_plus
 from numpy.testing import assert_allclose, assert_array_equal
 
 try:
@@ -40,79 +39,6 @@ DIM_VARIANT = "variants"
 DIM_ALLELE = "alleles"
 DIM_SAMPLE = "samples"
 DIM_PLOIDY = "ploidy"
-
-
-def _gff3_parse_attributes(attributes_string):
-    """Parse a string of GFF3 attributes ('key=value' pairs delimited by ';')
-    and return a dictionary."""
-
-    attributes = dict()
-    fields = attributes_string.split(";")
-    for f in fields:
-        if "=" in f:
-            key, value = f.split("=")
-            key = unquote_plus(key).strip()
-            value = unquote_plus(value.strip())
-            attributes[key] = value
-        elif len(f) > 0:
-            # not strictly kosher, treat as a flag
-            attributes[unquote_plus(f).strip()] = True
-    return attributes
-
-
-gff3_cols = (
-    "contig",
-    "source",
-    "type",
-    "start",
-    "end",
-    "score",
-    "strand",
-    "phase",
-    "attributes",
-)
-
-
-def _read_gff3(buf, compression="gzip"):
-    # read as dataframe
-    df = pd.read_csv(
-        buf,
-        sep="\t",
-        comment="#",
-        names=gff3_cols,
-        na_values=["", "."],
-        compression=compression,
-    )
-
-    # parse attributes
-    df["attributes"] = df["attributes"].apply(_gff3_parse_attributes)
-
-    return df
-
-
-def _unpack_gff3_attributes(df: pd.DataFrame, attributes: Tuple[str, ...]):
-    df = df.copy()
-
-    # discover all attribute keys
-    all_attributes = set()
-    for a in df["attributes"]:
-        all_attributes.update(a.keys())
-    all_attributes_sorted = tuple(sorted(all_attributes))
-
-    # handle request for all attributes
-    if attributes == ("*",):
-        attributes = all_attributes_sorted
-
-    # unpack attributes into columns
-    for key in attributes:
-        if key not in all_attributes_sorted:
-            raise ValueError(
-                f"'{key}' not in attributes set. Options {all_attributes_sorted}"
-            )
-        df[key] = df["attributes"].apply(lambda v: v.get(key, np.nan))
-    del df["attributes"]
-
-    return df
 
 
 class SafeStore(BaseStore):
