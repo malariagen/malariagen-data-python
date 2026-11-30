@@ -118,15 +118,15 @@ def _synthetic_snp_calls(sample, contig, call_genotype, positions):
 @parametrize_with_cases("fixture,api", cases=".")
 def test_vcf_exporter(fixture, api: SnpVcfExporter, tmp_path):
     region = random.choice(api.contigs)
-    all_sample_sets = api.sample_sets()["sample_set"].to_list()
-    sample_sets = random.sample(all_sample_sets, min(2, len(all_sample_sets)))
+    all_sample_ids = api.sample_sets()["sample_id"].to_list()
+    sample_sets = random.sample(all_sample_ids, min(2, len(all_sample_ids)))
     site_mask = random.choice((None,) + api.site_mask_ids)
-    sample_id, sample_query = _pick_single_sample_query(api, sample_sets)
+    sample_id = _pick_single_sample_query(api, sample_sets)
 
     data_params = dict(
         region=region,
         sample_sets=sample_sets,
-        sample_query=sample_query,
+        sample_id=sample_id,
         site_mask=site_mask,
     )
 
@@ -186,12 +186,11 @@ def test_vcf_exporter_excludes_hom_ref(fixture, api: SnpVcfExporter, tmp_path):
     all_sample_sets = api.sample_sets()["sample_set"].to_list()
     sample_sets = random.sample(all_sample_sets, min(2, len(all_sample_sets)))
     site_mask = random.choice((None,) + api.site_mask_ids)
-    _, sample_query = _pick_single_sample_query(api, sample_sets)
+    sample_id, _ = _pick_single_sample_query(api, sample_sets)
 
     data_params = dict(
         region=region,
-        sample_sets=sample_sets,
-        sample_query=sample_query,
+        sample_id_=sample_id,
         site_mask=site_mask,
     )
 
@@ -228,12 +227,8 @@ def test_vcf_exporter_excludes_hom_ref(fixture, api: SnpVcfExporter, tmp_path):
 
 
 @parametrize_with_cases("fixture,api", cases=".")
-def test_vcf_exporter_requires_sample_sets_and_query(
-    fixture, api: SnpVcfExporter, tmp_path
-):
-    # sample_sets and sample_query are required: a VCF without an
-    # explicit cohort/sample basis for the calls it contains is not
-    # meaningful.
+def test_vcf_exporter_requires_sample_id(fixture, api: SnpVcfExporter, tmp_path):
+    # sample_id is required: a VCF without an explicit sample basis for the calls it contains is not meaningful.
     region = api.contigs[0]
     output_path = str(tmp_path / "test_missing_args.vcf.gz")
 
@@ -246,63 +241,6 @@ def test_vcf_exporter_requires_sample_sets_and_query(
         api.snp_calls_to_vcf(  # type: ignore[call-arg]
             output_path=output_path, region=region, sample_sets=sample_sets
         )
-
-
-@parametrize_with_cases("fixture,api", cases=".")
-def test_vcf_exporter_empty_sample_sets(fixture, api: SnpVcfExporter, tmp_path):
-    region = api.contigs[0]
-    output_path = str(tmp_path / "test_empty_sample_sets.vcf.gz")
-
-    with pytest.raises(ValueError, match="sample_sets must be provided"):
-        api.snp_calls_to_vcf(
-            output_path=output_path,
-            region=region,
-            sample_sets=[],
-            sample_query="sample_id == 'anything'",
-        )
-
-
-@parametrize_with_cases("fixture,api", cases=".")
-def test_vcf_exporter_empty_sample_query(fixture, api: SnpVcfExporter, tmp_path):
-    region = api.contigs[0]
-    all_sample_sets = api.sample_sets()["sample_set"].to_list()
-    sample_sets = [all_sample_sets[0]]
-    output_path = str(tmp_path / "test_empty_sample_query.vcf.gz")
-
-    with pytest.raises(ValueError, match="sample_query must be provided"):
-        api.snp_calls_to_vcf(
-            output_path=output_path,
-            region=region,
-            sample_sets=sample_sets,
-            sample_query="",
-        )
-
-
-@parametrize_with_cases("fixture,api", cases=".")
-def test_vcf_exporter_multi_sample_query_rejected(
-    fixture, api: SnpVcfExporter, tmp_path
-):
-    # sample_query must select a single sample via equality on
-    # sample_id; a query that could match more than one sample (even a
-    # syntactically simple one like a country filter) is rejected
-    # up front, before touching any data.
-    region = api.contigs[0]
-    all_sample_sets = api.sample_sets()["sample_set"].to_list()
-    sample_sets = [all_sample_sets[0]]
-    output_path = str(tmp_path / "test_multi_sample_query.vcf.gz")
-
-    for bad_query in [
-        "country == 'Uganda'",
-        "sample_id in ['AB0085-C', 'AB0086-C']",
-        "sample_id != 'AB0085-C'",
-    ]:
-        with pytest.raises(ValueError, match="does not select a single sample"):
-            api.snp_calls_to_vcf(
-                output_path=output_path,
-                region=region,
-                sample_sets=sample_sets,
-                sample_query=bad_query,
-            )
 
 
 @parametrize_with_cases("fixture,api", cases=".")

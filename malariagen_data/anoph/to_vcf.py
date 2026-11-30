@@ -91,14 +91,9 @@ class SnpVcfExporter(
             with `.vcf.gz`. No index is created, so the output is intended
             to be small enough to load in full (e.g. by IGV).
 
-            `sample_sets` and `sample_query` are both required: a VCF is
-            only meaningful with respect to an explicit sample basis for
-            its calls. The current use case for this functionality is
-            generating a single-sample VCF for IGV, so `sample_query` is
-            required to select exactly one sample, and must be of the
-            form `"sample_id == '<sample_id>'"`. Any other query (e.g.
-            selecting samples by cohort, or more than one sample_id) is
-            rejected.
+            The current use case for this functionality is generating a
+            single-sample VCF for IGV, so only ``sample_id`` is supported.
+            If you need to export multiple samples, call this function once per sample.
         """,
         returns="""
         Path to the VCF output file.
@@ -150,6 +145,10 @@ class SnpVcfExporter(
 
         if os.path.exists(output_path) and not overwrite:
             return output_path
+        elif os.path.exists(output_path) and overwrite:
+            raise ValueError(
+                f"output_path {output_path!r} already exists. Use overwrite=True to overwrite"
+            )
 
         ds = self.snp_calls(
             region=region,
