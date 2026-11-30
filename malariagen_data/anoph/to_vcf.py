@@ -152,7 +152,7 @@ class SnpVcfExporter(
 
         ds = self.snp_calls(
             region=region,
-            sample_id=sample_id,
+            sample_query=f"sample_id == '{sample_id}'",
             site_mask=site_mask,
             inline_array=inline_array,
             chunks=chunks,

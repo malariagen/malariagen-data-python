@@ -121,12 +121,11 @@ def test_vcf_exporter(fixture, api: SnpVcfExporter, tmp_path):
     all_sample_ids = api.sample_sets()["sample_id"].to_list()
     sample_sets = random.sample(all_sample_ids, min(2, len(all_sample_ids)))
     site_mask = random.choice((None,) + api.site_mask_ids)
-    sample_id = _pick_single_sample_query(api, sample_sets)
+    sample_id, sample_query = _pick_single_sample_query(api, sample_sets)
 
     data_params = dict(
         region=region,
-        sample_sets=sample_sets,
-        sample_id=sample_id,
+        sample_query=sample_query,
         site_mask=site_mask,
     )
 
@@ -143,9 +142,14 @@ def test_vcf_exporter(fixture, api: SnpVcfExporter, tmp_path):
     # for IGV), so sample_query must narrow the dataset down to one
     # sample.
     assert list(sample_ids) == [sample_id]
+    data_params_vcf = dict(
+        region=region,
+        sample_id=sample_id,
+        site_mask=site_mask,
+    )
 
     output_path = str(tmp_path / "test.vcf.gz")
-    api.snp_calls_to_vcf(output_path=output_path, **data_params)
+    api.snp_calls_to_vcf(output_path=output_path, **data_params_vcf)
 
     assert os.path.exists(output_path)
 
@@ -186,11 +190,11 @@ def test_vcf_exporter_excludes_hom_ref(fixture, api: SnpVcfExporter, tmp_path):
     all_sample_sets = api.sample_sets()["sample_set"].to_list()
     sample_sets = random.sample(all_sample_sets, min(2, len(all_sample_sets)))
     site_mask = random.choice((None,) + api.site_mask_ids)
-    sample_id, _ = _pick_single_sample_query(api, sample_sets)
+    sample_id, sample_query = _pick_single_sample_query(api, sample_sets)
 
     data_params = dict(
         region=region,
-        sample_id_=sample_id,
+        sample_query=sample_query,
         site_mask=site_mask,
     )
 
@@ -204,8 +208,13 @@ def test_vcf_exporter_excludes_hom_ref(fixture, api: SnpVcfExporter, tmp_path):
     expected_positions = sorted(positions[~is_hom_ref].tolist())
     expected_missing_positions = sorted(positions[is_missing].tolist())
 
+    data_params_vcf = dict(
+        region=region,
+        sample_id=sample_id,
+        site_mask=site_mask,
+    )
     output_path = str(tmp_path / "test_excludes_hom_ref.vcf.gz")
-    api.snp_calls_to_vcf(output_path=output_path, **data_params)
+    api.snp_calls_to_vcf(output_path=output_path, **data_params_vcf)
 
     with gzip.open(output_path, "rt") as f:
         lines = f.readlines()
@@ -235,34 +244,25 @@ def test_vcf_exporter_requires_sample_id(fixture, api: SnpVcfExporter, tmp_path)
     with pytest.raises(TypeError):
         api.snp_calls_to_vcf(output_path=output_path, region=region)  # type: ignore[call-arg]
 
-    all_sample_sets = api.sample_sets()["sample_set"].to_list()
-    sample_sets = [all_sample_sets[0]]
     with pytest.raises(TypeError):
         api.snp_calls_to_vcf(  # type: ignore[call-arg]
-            output_path=output_path, region=region, sample_sets=sample_sets
+            output_path=output_path,
+            region=region,
         )
 
 
 @parametrize_with_cases("fixture,api", cases=".")
-def test_vcf_exporter_sample_query_matches_zero_samples(
-    fixture, api: SnpVcfExporter, tmp_path
-):
+def test_vcf_exporter_sample_id_invalid(fixture, api: SnpVcfExporter, tmp_path):
     # A query in the right shape but for a sample_id that isn't part of
-    # the given sample_sets should still be rejected, not silently
+    # the the data release should be rejected, not silently
     # produce a zero-sample VCF. In practice snp_calls() itself already
-    # raises for a query matching no samples, before our own post-hoc
-    # sample-count check ever runs; either way this must not succeed.
+    # raises for a query matching no samples.
     region = api.contigs[0]
-    all_sample_sets = api.sample_sets()["sample_set"].to_list()
-    sample_sets = [all_sample_sets[0]]
     output_path = str(tmp_path / "test_zero_sample_query.vcf.gz")
 
     with pytest.raises(ValueError):
         api.snp_calls_to_vcf(
-            output_path=output_path,
-            region=region,
-            sample_sets=sample_sets,
-            sample_query="sample_id == 'not_a_real_sample_id'",
+            output_path=output_path, region=region, sample_id="not_a_real_sample_id"
         )
 
 
@@ -271,32 +271,30 @@ def test_vcf_exporter_overwrite(fixture, api: SnpVcfExporter, tmp_path):
     region = api.contigs[0]
     all_sample_sets = api.sample_sets()["sample_set"].to_list()
     sample_sets = [all_sample_sets[0]]
-    _, sample_query = _pick_single_sample_query(api, sample_sets)
+    sample_id, _ = _pick_single_sample_query(api, sample_sets)
     output_path = str(tmp_path / "test.vcf.gz")
 
     api.snp_calls_to_vcf(
         output_path=output_path,
         region=region,
-        sample_sets=sample_sets,
-        sample_query=sample_query,
+        sample_id=sample_id,
     )
     mtime_first = os.path.getmtime(output_path)
 
-    # Without overwrite, should return early.
-    api.snp_calls_to_vcf(
-        output_path=output_path,
-        region=region,
-        sample_sets=sample_sets,
-        sample_query=sample_query,
-    )
+    # Without overwrite, should error on existing file.
+    with pytest.raises(ValueError, match="already exists"):
+        api.snp_calls_to_vcf(
+            output_path=output_path,
+            region=region,
+            sample_id=sample_id,
+        )
     assert os.path.getmtime(output_path) == mtime_first
 
     # With overwrite, file should be rewritten.
     api.snp_calls_to_vcf(
         output_path=output_path,
         region=region,
-        sample_sets=sample_sets,
-        sample_query=sample_query,
+        sample_id=sample_id,
         overwrite=True,
     )
     assert os.path.exists(output_path)
@@ -309,14 +307,13 @@ def test_vcf_exporter_gzip(fixture, api: SnpVcfExporter, tmp_path):
     region = api.contigs[0]
     all_sample_sets = api.sample_sets()["sample_set"].to_list()
     sample_sets = [all_sample_sets[0]]
-    _, sample_query = _pick_single_sample_query(api, sample_sets)
+    sample_id, _ = _pick_single_sample_query(api, sample_sets)
     output_path = str(tmp_path / "test.vcf.gz")
 
     api.snp_calls_to_vcf(
         output_path=output_path,
         region=region,
-        sample_sets=sample_sets,
-        sample_query=sample_query,
+        sample_id=sample_id,
     )
     assert os.path.exists(output_path)
 
@@ -327,9 +324,7 @@ def test_vcf_exporter_gzip(fixture, api: SnpVcfExporter, tmp_path):
     assert first_line.strip() == "##fileformat=VCFv4.3"
 
     # Verify it's specifically valid BGZF, not just plain gzip: this is
-    # what tools like tabix/bedtools require for .vcf.gz files, and
-    # what distinguishes genuine BGZF from a plain gzip stream that
-    # happens to decompress fine but isn't block-structured. IGV also
+    # what tools like tabix/bedtools require for .vcf.gz files. IGV also
     # relies on the "BC" extra subfield to decompress every block.
     with open(output_path, "rb") as f:
         data = f.read()
@@ -352,15 +347,14 @@ def test_vcf_exporter_fields(fixture, api: SnpVcfExporter, tmp_path):
     region = api.contigs[0]
     all_sample_sets = api.sample_sets()["sample_set"].to_list()
     sample_sets = [all_sample_sets[0]]
-    _, sample_query = _pick_single_sample_query(api, sample_sets)
+    sample_id, _ = _pick_single_sample_query(api, sample_sets)
 
     # Test with additional FORMAT fields.
     output_path = str(tmp_path / "test_fields.vcf.gz")
     api.snp_calls_to_vcf(
         output_path=output_path,
         region=region,
-        sample_sets=sample_sets,
-        sample_query=sample_query,
+        sample_id=sample_id,
         fields=("GT", "GQ"),
     )
 
@@ -398,14 +392,13 @@ def test_vcf_exporter_fields_order(fixture, api: SnpVcfExporter, tmp_path):
     region = api.contigs[0]
     all_sample_sets = api.sample_sets()["sample_set"].to_list()
     sample_sets = [all_sample_sets[0]]
-    _, sample_query = _pick_single_sample_query(api, sample_sets)
+    sample_id, _ = _pick_single_sample_query(api, sample_sets)
 
     output_path = str(tmp_path / "test_fields_order.vcf.gz")
     api.snp_calls_to_vcf(
         output_path=output_path,
         region=region,
-        sample_sets=sample_sets,
-        sample_query=sample_query,
+        sample_id=sample_id,
         fields=("MQ", "AD", "GT", "GQ"),
     )
 
@@ -436,28 +429,20 @@ def test_vcf_exporter_fields_order(fixture, api: SnpVcfExporter, tmp_path):
 def test_vcf_exporter_output_is_valid_per_bcftools(
     fixture, api: SnpVcfExporter, tmp_path
 ):
-    # A stronger check than the Python-level assertions above: actually
     # parse the output with bcftools, the way a real consumer would.
-    # This is what caught the FORMAT field-order bug (a `set` of fields
-    # could desync the FORMAT column from the hardcoded value order),
     # the MQ header Type=Integer/actual-float-value mismatch, and (via
     # the sanity-check warning below) declaring the reserved FORMAT/MQ
-    # key as Type=Float instead of the spec-mandated Integer — none of
-    # which a purely structural Python check (e.g. splitting on
-    # "\t"/":") would notice, since all three produce "well-formed"
-    # tab/colon-separated text that just happens to lie about, or
-    # misdeclare, its own content.
+    # key as Type=Float instead of the spec-mandated Integer.
     region = api.contigs[0]
     all_sample_sets = api.sample_sets()["sample_set"].to_list()
     sample_sets = [all_sample_sets[0]]
-    _, sample_query = _pick_single_sample_query(api, sample_sets)
+    sample_id, _ = _pick_single_sample_query(api, sample_sets)
 
     output_path = str(tmp_path / "test_bcftools_valid.vcf.gz")
     api.snp_calls_to_vcf(
         output_path=output_path,
         region=region,
-        sample_sets=sample_sets,
-        sample_query=sample_query,
+        sample_id=sample_id,
         fields=("MQ", "AD", "GT", "GQ"),
     )
 
@@ -469,7 +454,7 @@ def test_vcf_exporter_output_is_valid_per_bcftools(
     assert result.returncode == 0, f"bcftools failed to parse output: {result.stderr}"
     assert "Error" not in result.stderr
     # Not just error-free: bcftools' own header sanity check should not
-    # flag any of our FORMAT field declarations against the VCF spec's
+    # flag any FORMAT field declarations against the VCF spec's
     # reserved-key type definitions (e.g. FORMAT/MQ is fixed as
     # Integer by the spec, regardless of the underlying data type).
     assert "should be declared as" not in result.stderr, result.stderr
@@ -480,15 +465,14 @@ def test_vcf_exporter_fields_gt_required(fixture, api: SnpVcfExporter, tmp_path)
     region = api.contigs[0]
     all_sample_sets = api.sample_sets()["sample_set"].to_list()
     sample_sets = [all_sample_sets[0]]
-    _, sample_query = _pick_single_sample_query(api, sample_sets)
+    sample_id, _ = _pick_single_sample_query(api, sample_sets)
     output_path = str(tmp_path / "test_no_gt.vcf.gz")
 
     with pytest.raises(ValueError, match="GT must be included"):
         api.snp_calls_to_vcf(
             output_path=output_path,
             region=region,
-            sample_sets=sample_sets,
-            sample_query=sample_query,
+            sample_id=sample_id,
             fields=("GQ",),
         )
 
@@ -498,15 +482,14 @@ def test_vcf_exporter_fields_unknown(fixture, api: SnpVcfExporter, tmp_path):
     region = api.contigs[0]
     all_sample_sets = api.sample_sets()["sample_set"].to_list()
     sample_sets = [all_sample_sets[0]]
-    _, sample_query = _pick_single_sample_query(api, sample_sets)
+    sample_id, _ = _pick_single_sample_query(api, sample_sets)
     output_path = str(tmp_path / "test_unknown_field.vcf.gz")
 
     with pytest.raises(ValueError, match="Unknown FORMAT fields"):
         api.snp_calls_to_vcf(
             output_path=output_path,
             region=region,
-            sample_sets=sample_sets,
-            sample_query=sample_query,
+            sample_id=sample_id,
             fields=("GT", "DP"),
         )
 
@@ -519,15 +502,14 @@ def test_vcf_exporter_output_path_suffix(
     region = api.contigs[0]
     all_sample_sets = api.sample_sets()["sample_set"].to_list()
     sample_sets = [all_sample_sets[0]]
-    _, sample_query = _pick_single_sample_query(api, sample_sets)
+    sample_id, _ = _pick_single_sample_query(api, sample_sets)
     output_path = str(tmp_path / filename)
 
     with pytest.raises(ValueError, match="must end with .vcf.gz"):
         api.snp_calls_to_vcf(
             output_path=output_path,
             region=region,
-            sample_sets=sample_sets,
-            sample_query=sample_query,
+            sample_id=sample_id,
         )
     assert not os.path.exists(output_path)
 
@@ -549,8 +531,7 @@ def test_vcf_exporter_missing_optional_fields(
     api.snp_calls_to_vcf(
         output_path=output_path,
         region=contig,
-        sample_sets=["dummy"],
-        sample_query=f"sample_id == '{sample}'",
+        sample_id=sample,
         fields=("GT", "GQ", "AD", "MQ"),
     )
 
@@ -606,8 +587,7 @@ def test_vcf_exporter_synthetic_genotypes(
     api.snp_calls_to_vcf(
         output_path=output_path,
         region=contig,
-        sample_sets=["dummy"],
-        sample_query=f"sample_id == '{sample}'",
+        sample_id=sample,
     )
 
     with gzip.open(output_path, "rt") as f:
