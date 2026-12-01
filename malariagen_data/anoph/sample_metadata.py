@@ -1049,7 +1049,7 @@ class AnophelesSampleMetadata(AnophelesBase):
         if isinstance(width, int):
             width = f"{width}px"
 
-        if basemap in ["mapnik", "positron"]:
+        if basemap.lower() in ["mapnik", "positron"]:
             raise ValueError(
                 f"Basemap {basemap!r} is not currently supported for interactive maps; try one of {['natgeoworldmap', 'opentopomap', 'satellite', 'worldimagery', 'worldstreetmap', 'worldtopomap']}"
             )
@@ -1842,6 +1842,7 @@ class AnophelesSampleMetadata(AnophelesBase):
         height: plotly_params.fig_height = 600,
         show: plotly_params.show = True,
         renderer: plotly_params.renderer = None,
+        map_style: plotly_params.map_style = plotly_params.map_style_default,
         **kwargs,
     ) -> plotly_params.figure:
         # Get the sample metadata.
@@ -1870,7 +1871,7 @@ class AnophelesSampleMetadata(AnophelesBase):
             df_locations,
             lat="latitude",
             lon="longitude",
-            map_style="open-street-map",
+            map_style=map_style,
             zoom=zoom,
             color=color,
             category_orders=category_orders,
@@ -1884,7 +1885,6 @@ class AnophelesSampleMetadata(AnophelesBase):
 
         # Set the size of the markers.
         fig.update_traces(marker=dict(size=marker_size))
-        fig.update_layout(map_style="carto-positron")
         if show:  # pragma: no cover
             fig.show(renderer=renderer)
         return fig
