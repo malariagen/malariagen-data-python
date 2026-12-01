@@ -1049,9 +1049,10 @@ class AnophelesSampleMetadata(AnophelesBase):
         if isinstance(width, int):
             width = f"{width}px"
 
-        if basemap.lower() in ["mapnik", "positron"]:
+        if isinstance(basemap, str) and basemap.lower() in ("mapnik", "positron"):
             raise ValueError(
-                f"Basemap {basemap!r} is not currently supported for interactive maps; try one of {['natgeoworldmap', 'opentopomap', 'satellite', 'worldimagery', 'worldstreetmap', 'worldtopomap']}"
+                f"Basemap {basemap!r} is not currently supported for interactive maps; \
+                try one of {['natgeoworldmap', 'opentopomap', 'satellite', 'worldimagery', 'worldstreetmap', 'worldtopomap']}"
             )
         # Load sample metadata.
         df_samples = self.sample_metadata(
