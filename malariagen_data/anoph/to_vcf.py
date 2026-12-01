@@ -144,8 +144,6 @@ class SnpVcfExporter(
         fields = tuple(f for f in _FIELD_ORDER if f in fields)
 
         if os.path.exists(output_path) and not overwrite:
-            return output_path
-        elif os.path.exists(output_path) and overwrite:
             raise ValueError(
                 f"output_path {output_path!r} already exists. Use overwrite=True to overwrite"
             )
