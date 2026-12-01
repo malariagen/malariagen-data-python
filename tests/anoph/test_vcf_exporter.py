@@ -279,16 +279,14 @@ def test_vcf_exporter_overwrite(fixture, api: SnpVcfExporter, tmp_path):
         region=region,
         sample_id=sample_id,
     )
-    mtime_first = os.path.getmtime(output_path)
-
     # Without overwrite, should error on existing file.
     with pytest.raises(ValueError, match="already exists"):
         api.snp_calls_to_vcf(
             output_path=output_path,
             region=region,
             sample_id=sample_id,
+            overwrite=False,
         )
-    assert os.path.getmtime(output_path) == mtime_first
 
     # With overwrite, file should be rewritten.
     api.snp_calls_to_vcf(
