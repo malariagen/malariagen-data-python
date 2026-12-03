@@ -1,5 +1,4 @@
 import os
-import re
 import math
 from datetime import date
 from dataclasses import dataclass
@@ -38,9 +37,8 @@ _FORMAT_HEADERS = {
     "GQ": '##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="Genotype Quality">',
     "AD": '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allele Depth">',
     # N.B., "MQ" is a reserved FORMAT key in the VCF specification,
-    # fixed there as Integer, Number=1 — even though the underlying
-    # data is a float (RMS mapping quality), so values are rounded to
-    # the nearest integer
+    # fixed there as Integer, even though the underlying.data is a float
+    #  so values are rounded tothe nearest integer
     "MQ": '##FORMAT=<ID=MQ,Number=1,Type=Integer,Description="Mapping Quality">',
 }
 _HEADER_COLUMNS = (
@@ -53,13 +51,6 @@ _HEADER_COLUMNS = (
     "FILTER",
     "INFO",
     "FORMAT",
-)
-
-# snp_calls_to_vcf() only supports exporting a single sample at a time
-# (its current use case is generating a per-sample VCF for IGV), so
-# sample_query must be of the form "sample_id == '<sample_id>'".
-_SINGLE_SAMPLE_QUERY_PATTERN = re.compile(
-    r"""^\s*sample_id\s*==\s*(['"])[^'"]+\1\s*$"""
 )
 
 
@@ -111,11 +102,13 @@ class SnpVcfExporter(
         overwrite: plink_params.overwrite = False,
         fields: vcf_params.vcf_fields = ("GT",),
     ) -> str:
+        debug = self._log.debug
         if not output_path.endswith(".vcf.gz"):
             raise ValueError(
                 "output_path must end with .vcf.gz: output is BGZF-compressed."
             )
 
+        debug("Fetching and validating user specified fields and region")
         # Validate fields parameter.
         fields = tuple(fields)
         unknown = set(fields) - _VALID_FIELDS
@@ -143,11 +136,14 @@ class SnpVcfExporter(
         # re order to match _FIELD_ORDER if user has not provided in order
         fields = tuple(f for f in _FIELD_ORDER if f in fields)
 
+        debug("Fields and region validated")
+
         if os.path.exists(output_path) and not overwrite:
             raise ValueError(
                 f"output_path {output_path!r} already exists. Use overwrite=True to overwrite"
             )
 
+        debug("Fetching SNP calls for sample and region")
         ds = self.snp_calls(
             region=region,
             sample_query=f"sample_id == '{sample_id}'",
@@ -192,7 +188,6 @@ class SnpVcfExporter(
 
             chunk_sizes = gt_data.chunks[0]
             offsets = np.cumsum((0,) + chunk_sizes)
-
             # Write records in chunks.
             with self._spinner(f"Write VCF ({ds.sizes['variants']} variants)"):
                 for ci in range(len(chunk_sizes)):
@@ -205,13 +200,17 @@ class SnpVcfExporter(
                         allele_data,
                         optional_arrays,
                     )
-
+                    debug(f"Preparing VCF lines for current chunk {ci}")
                     lines = []
-                    for j in range(variant_chunk_data.gt_chunk.shape[0]):
+                    gt = variant_chunk_data.gt_chunk[:, 0, :]
+                    # sites where sample isn't ref
+                    keep = np.nonzero((gt > 0).any(axis=1))[0]
+                    print(f"keep: {keep[:10]}")
+                    for j in keep:
                         genotype_data = variant_chunk_data.gt_chunk[j, 0]
-                        # no genotype data for this variant in this sample, so skip it
-                        if np.array_equal(genotype_data, (0, 0)):
-                            continue
+                        # this site is homozygous reference call, skip it
+                        # if np.array_equal(genotype_data, (0, 0)):
+                        #     continue
                         chrom = contigs[variant_chunk_data.contig_chunk[j]]
                         pos = int(variant_chunk_data.pos_chunk[j])
                         alleles = variant_chunk_data.allele_chunk[j]
@@ -225,10 +224,10 @@ class SnpVcfExporter(
                             s = a.decode() if hasattr(a, "decode") else str(a)
                             if s:
                                 alt_alleles.append(s)
-
+                        # If call missing at this site
                         if np.any(genotype_data < 0):
                             gt = "/".join("." for _ in genotype_data)
-                        else:
+                        else:  # else include het alleleles in GT field
                             gt = "/".join(str(int(allele)) for allele in genotype_data)
                         sample_values = [gt]
                         # GQ.
@@ -248,9 +247,7 @@ class SnpVcfExporter(
                                 )
                             else:
                                 sample_values.append(".")
-                        # MQ. Rounded to the nearest integer: the
-                        # underlying data is a float, but the VCF spec
-                        # fixes the reserved FORMAT/MQ key as Integer.
+                        # MQ. Spec differs (Integer) differs from format needed for bcftools etc
                         if include_mq:
                             if variant_chunk_data.mq_chunk is not None:
                                 value = variant_chunk_data.mq_chunk[j, 0]
@@ -294,10 +291,7 @@ class SnpVcfExporter(
 
         # Fetch the required arrays for this chunk in a
         # single batched call, rather than one .compute()
-        # call per array. Each separate .compute() call is
-        # its own blocking round trip to the underlying
-        # store (e.g. GCS); batching lets dask fetch all of
-        # them concurrently instead of one at a time
+        # call per array.
         gt_chunk, pos_chunk, contig_chunk, allele_chunk = dask.compute(
             gt_data[start:stop],
             pos_data[start:stop],
@@ -307,9 +301,7 @@ class SnpVcfExporter(
         # Fetch requested optional fields for this chunk
         # as a single batched call. If any of them fail
         # to load, fall back to "." for all requested
-        # optional fields in this chunk — these arrays live
-        # in the same region of the same store, so a failure
-        # affecting one is likely to affect the others too,
+        # optional fields in this chunk
         gq_chunk = None
         ad_chunk = None
         mq_chunk = None
