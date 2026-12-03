@@ -28,3 +28,10 @@ vcf_max_region_size: TypeAlias = Annotated[
     this check.
     """,
 ]
+
+vcf_include_missing: TypeAlias = Annotated[
+    bool,
+    """
+    Whether to include missing calls in the VCF output.
+    """,
+]
