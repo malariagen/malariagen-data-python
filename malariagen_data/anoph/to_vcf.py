@@ -97,6 +97,7 @@ class SnpVcfExporter(
         sample_id: base_params.sample_id,
         site_mask: Optional[base_params.site_mask] = None,
         max_region_size: vcf_params.vcf_max_region_size = 1_000_000,
+        include_missing: vcf_params.vcf_include_missing = False,
         inline_array: base_params.inline_array = base_params.inline_array_default,
         chunks: base_params.chunks = base_params.native_chunks,
         overwrite: plink_params.overwrite = False,
@@ -205,7 +206,6 @@ class SnpVcfExporter(
                     gt = variant_chunk_data.gt_chunk[:, 0, :]
                     # sites where sample isn't ref
                     keep = np.nonzero((gt > 0).any(axis=1))[0]
-                    print(f"keep: {keep[:10]}")
                     for j in keep:
                         genotype_data = variant_chunk_data.gt_chunk[j, 0]
                         # this site is homozygous reference call, skip it
@@ -225,7 +225,7 @@ class SnpVcfExporter(
                             if s:
                                 alt_alleles.append(s)
                         # If call missing at this site
-                        if np.any(genotype_data < 0):
+                        if np.any(genotype_data < 0) and include_missing:
                             gt = "/".join("." for _ in genotype_data)
                         else:  # else include het alleleles in GT field
                             gt = "/".join(str(int(allele)) for allele in genotype_data)
