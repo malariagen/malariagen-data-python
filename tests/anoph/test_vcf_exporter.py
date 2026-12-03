@@ -600,3 +600,53 @@ def test_vcf_exporter_synthetic_genotypes(
         assert fields_row[4] == "C,T,G"
         written[pos] = fields_row[9].split(":")[0]
     assert written == expected
+
+
+@parametrize_with_cases("fixture,api", cases=".")
+def test_vcf_exporter_site_mask(fixture, api: SnpVcfExporter, tmp_path):
+    region = api.contigs[0]
+    sample_set = api.sample_sets()["sample_set"].iloc[0]
+    sample_id, _ = _pick_single_sample_query(api, [sample_set])
+
+    def vcf_positions(site_mask):
+        output_path = str(tmp_path / f"{site_mask}.vcf.gz")
+        api.snp_calls_to_vcf(
+            output_path=output_path,
+            region=region,
+            sample_id=sample_id,
+            site_mask=site_mask,
+        )
+        with gzip.open(output_path, "rt") as f:
+            return {int(line.split("\t")[1]) for line in f if not line.startswith("#")}
+
+    unmasked = vcf_positions(None)
+
+    # Expected site filters are read directly from the site filters data,
+    # independently of snp_calls().
+    all_pos = api.snp_sites(region=region, field="POS").compute()
+
+    # Check every mask, rather than a random one, so masking is always exercised.
+    masked_by_mask = {}
+    for site_mask in api.site_mask_ids:
+        masked = masked_by_mask[site_mask] = vcf_positions(site_mask)
+        filter_pass = api.site_filters(region=region, mask=site_mask).compute()
+        passing_pos = set(all_pos[filter_pass].tolist())
+
+        # Every site written passes the mask.
+        assert masked <= passing_pos
+        # Masking only removes failing sites: nothing is added, and no
+        # passing site is lost.
+        assert masked == unmasked & passing_pos
+
+    # The simulated data should make the mask remove at least one site,
+    # otherwise the checks above are not exercising anything.
+    assert any(masked != unmasked for masked in masked_by_mask.values())
+
+    # An unknown mask is rejected.
+    with pytest.raises(ValueError, match="Invalid site mask"):
+        api.snp_calls_to_vcf(
+            output_path=str(tmp_path / "bad.vcf.gz"),
+            region=region,
+            sample_id=sample_id,
+            site_mask="not_a_mask",
+        )
