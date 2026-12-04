@@ -132,10 +132,11 @@ def test_vcf_exporter(fixture, api: SnpVcfExporter, tmp_path):
     ds = api.snp_calls(**data_params)
     sample_ids = ds["sample_id"].values
 
-    # Homozygous reference sites are not written.
+    # By default, only sites where the sample carries an alt allele are
+    # written; hom-ref and fully missing calls are skipped.
     gt = ds["call_genotype"].values[:, 0, :]
-    is_hom_ref = (gt == 0).all(axis=1)
-    expected_positions = sorted(ds["variant_position"].values[~is_hom_ref].tolist())
+    has_alt = (gt > 0).any(axis=1)
+    expected_positions = sorted(ds["variant_position"].values[has_alt].tolist())
 
     # snp_calls_to_vcf() only supports exporting a single sample at a
     # time (its only current use case is generating a per-sample VCF
@@ -182,10 +183,13 @@ def test_vcf_exporter(fixture, api: SnpVcfExporter, tmp_path):
         ), f"byte-string repr in REF/ALT: REF={ref!r} ALT={alt!r}"
 
 
+@pytest.mark.parametrize("include_missing", [False, True])
 @parametrize_with_cases("fixture,api", cases=".")
-def test_vcf_exporter_excludes_hom_ref(fixture, api: SnpVcfExporter, tmp_path):
-    # Homozygous reference (0/0) sites are not written. Missing calls
-    # are still written, as "./.".
+def test_vcf_exporter_excludes_hom_ref(
+    fixture, api: SnpVcfExporter, tmp_path, include_missing
+):
+    # Homozygous reference (0/0) sites are never written. Sites with any
+    # missing allele are written only if include_missing=True
     region = random.choice(api.contigs)
     all_sample_sets = api.sample_sets()["sample_set"].to_list()
     sample_sets = random.sample(all_sample_sets, min(2, len(all_sample_sets)))
@@ -198,41 +202,42 @@ def test_vcf_exporter_excludes_hom_ref(fixture, api: SnpVcfExporter, tmp_path):
         site_mask=site_mask,
     )
 
-    # Work out the expected positions directly from the dataset,
+    # Work out the expected GT strings directly from the dataset,
     # independently of snp_calls_to_vcf.
     ds = api.snp_calls(**data_params)
     gt = ds["call_genotype"].values[:, 0, :]  # (variants, ploidy)
-    is_missing = (gt < 0).any(axis=1)
-    is_hom_ref = (gt == 0).all(axis=1)
+    has_alt = (gt > 0).any(axis=1)
+    has_missing = (gt < 0).any(axis=1)
+    if include_missing:
+        keep = has_alt | has_missing
+    else:
+        # drop partial calls such as 1/. as well as fully missing calls
+        keep = has_alt & ~has_missing
     positions = ds["variant_position"].values
-    expected_positions = sorted(positions[~is_hom_ref].tolist())
-    expected_missing_positions = sorted(positions[is_missing].tolist())
+    expected = {
+        int(pos): "/".join("." if a < 0 else str(int(a)) for a in call)
+        for pos, call in zip(positions[keep], gt[keep])
+    }
 
-    data_params_vcf = dict(
+    output_path = str(tmp_path / "test_excludes_hom_ref.vcf.gz")
+    api.snp_calls_to_vcf(
+        output_path=output_path,
         region=region,
         sample_id=sample_id,
         site_mask=site_mask,
+        include_missing=include_missing,
     )
-    output_path = str(tmp_path / "test_excludes_hom_ref.vcf.gz")
-    api.snp_calls_to_vcf(output_path=output_path, **data_params_vcf)
 
     with gzip.open(output_path, "rt") as f:
-        lines = f.readlines()
-    data_lines = [line for line in lines if not line.startswith("#")]
+        data_lines = [line for line in f if not line.startswith("#")]
 
-    vcf_positions = []
-    vcf_missing_positions = []
+    written = {}
     for line in data_lines:
         fields_row = line.strip().split("\t")
-        pos = int(fields_row[1])
-        gt_str = fields_row[9].split(":")[0]
-        assert gt_str != "0/0", f"hom-ref call written at {pos}"
-        vcf_positions.append(pos)
-        if gt_str == "./.":
-            vcf_missing_positions.append(pos)
+        written[int(fields_row[1])] = fields_row[9].split(":")[0]
 
-    assert sorted(vcf_positions) == expected_positions
-    assert sorted(vcf_missing_positions) == expected_missing_positions
+    assert "0/0" not in written.values()
+    assert written == expected
 
 
 @parametrize_with_cases("fixture,api", cases=".")
@@ -531,6 +536,7 @@ def test_vcf_exporter_missing_optional_fields(
         region=contig,
         sample_id=sample,
         fields=("GT", "GQ", "AD", "MQ"),
+        include_missing=True,
     )
 
     with gzip.open(output_path, "rt") as f:
@@ -549,34 +555,37 @@ def test_vcf_exporter_missing_optional_fields(
     }
 
 
+@pytest.mark.parametrize("include_missing", [False, True])
 @parametrize_with_cases("fixture,api", cases=".")
 def test_vcf_exporter_synthetic_genotypes(
-    fixture, api: SnpVcfExporter, tmp_path, monkeypatch
+    fixture, api: SnpVcfExporter, tmp_path, monkeypatch, include_missing
 ):
-    # Deterministic check on a small synthetic dataset: ALT lists every
-    # alternate allele in variant_allele, GT allele indices are written
-    # as-is, homozygous reference sites are dropped and missing calls
-    # are written as "./.".
+    # Deterministic check on a small synthetic dataset:  hom-ref
+    # sites are dropped, missing alleles are written "." if
+    # include_missing=TRUE.
     sample = str(api.sample_metadata()["sample_id"].iloc[0])
     contig = api.contigs[0]
 
     call_genotype = np.array(
         [
             [[0, 1]],  # het
-            [[0, 0]],  # hom-ref -> not written
-            [[-1, -1]],  # missing
+            [[0, 0]],  # hom-ref -> never written
+            [[-1, -1]],  # missing -> written only if include_missing
             [[1, 3]],  # het for two alternate alleles
             [[2, 2]],  # hom-alt
+            [[0, -1]],  # partial, ref only -> written only if include_missing
+            [[1, -1]],  # partial, has alt -> always written
         ],
         dtype="i1",
     )
-    positions = [100, 200, 300, 400, 500]
+    positions = [100, 200, 300, 400, 500, 600, 700]
     expected = {
         100: "0/1",
-        300: "./.",
         400: "1/3",
         500: "2/2",
     }
+    if include_missing:
+        expected.update({300: "./.", 600: "0/.", 700: "1/."})
 
     ds = _synthetic_snp_calls(sample, contig, call_genotype, positions)
     monkeypatch.setattr(api, "snp_calls", lambda **kwargs: ds)
@@ -586,6 +595,7 @@ def test_vcf_exporter_synthetic_genotypes(
         output_path=output_path,
         region=contig,
         sample_id=sample,
+        include_missing=include_missing,
     )
 
     with gzip.open(output_path, "rt") as f:
