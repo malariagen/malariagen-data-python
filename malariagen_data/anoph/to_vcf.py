@@ -97,7 +97,7 @@ class SnpVcfExporter(
         sample_id: base_params.sample_id,
         site_mask: Optional[base_params.site_mask] = None,
         max_region_size: vcf_params.vcf_max_region_size = 1_000_000,
-        include_missing: vcf_params.vcf_include_missing = False,
+        include_missing: vcf_params.vcf_include_missing = True,
         inline_array: base_params.inline_array = base_params.inline_array_default,
         chunks: base_params.chunks = base_params.native_chunks,
         overwrite: plink_params.overwrite = False,
@@ -206,6 +206,9 @@ class SnpVcfExporter(
                     gt = variant_chunk_data.gt_chunk[:, 0, :]
                     # sites where sample isn't ref
                     keep = np.nonzero((gt > 0).any(axis=1))[0]
+                    if include_missing:
+                        # in place or to include missing calls, indicated by -1
+                        keep |= (gt < 0).any(axis=1)
                     for j in keep:
                         genotype_data = variant_chunk_data.gt_chunk[j, 0]
                         # this site is homozygous reference call, skip it
@@ -225,9 +228,14 @@ class SnpVcfExporter(
                             if s:
                                 alt_alleles.append(s)
                         # If call missing at this site
-                        if np.any(genotype_data < 0) and include_missing:
-                            gt = "/".join("." for _ in genotype_data)
-                        else:  # else include het alleleles in GT field
+                        if include_missing:
+                            if np.all(genotype_data < 0):
+                                gt = "/".join("." for _ in genotype_data)
+                            elif genotype_data[0] < 0:
+                                gt = f"./{int(genotype_data[1])}"
+                            elif genotype_data[1] < 0:
+                                gt = f"{int(genotype_data[0])}/."
+                        else:
                             gt = "/".join(str(int(allele)) for allele in genotype_data)
                         sample_values = [gt]
                         # GQ.
