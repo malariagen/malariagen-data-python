@@ -1325,13 +1325,6 @@ class AnophelesDataResource(
                     color_values_mapping = dict(
                         zip(df_haps["_partition"], df_haps["_partition"])
                     )
-                    color_values_mapping_flipped = {
-                        v: k for k, v in color_values_mapping.items()
-                    }
-                    color_discrete_map = {
-                        color_values_mapping_flipped[v]: c
-                        for v, c in color_discrete_map.items()
-                    }
                     color_values_mapping["<NA>"] = "black"
                     color_values_display = [
                         color_values_mapping[c] for c in color_values
