@@ -205,18 +205,22 @@ class SnpVcfExporter(
                     lines = []
                     gt_chunk_array = variant_chunk_data.gt_chunk[:, 0, :]
                     # sites where sample isn't ref
-                    keep = np.nonzero((gt_chunk_array > 0).any(axis=1))[0]
+                    keep = (gt_chunk_array > 0).any(axis=1)
                     if include_missing:
                         # in place or to include missing calls, indicated by -1
                         keep |= (gt_chunk_array < 0).any(axis=1)
-                    for j in keep:
-                        genotype_data = variant_chunk_data.gt_chunk[j, 0]
+                    for genotype_chunk_index in np.nonzero(keep)[0]:
+                        genotype_data = variant_chunk_data.gt_chunk[
+                            genotype_chunk_index, 0
+                        ]
                         # this site is homozygous reference call, skip it
                         # if np.array_equal(genotype_data, (0, 0)):
                         #     continue
-                        chrom = contigs[variant_chunk_data.contig_chunk[j]]
-                        pos = int(variant_chunk_data.pos_chunk[j])
-                        alleles = variant_chunk_data.allele_chunk[j]
+                        chrom = contigs[
+                            variant_chunk_data.contig_chunk[genotype_chunk_index]
+                        ]
+                        pos = int(variant_chunk_data.pos_chunk[genotype_chunk_index])
+                        alleles = variant_chunk_data.allele_chunk[genotype_chunk_index]
                         ref = (
                             alleles[0].decode()
                             if hasattr(alleles[0], "decode")
@@ -228,30 +232,44 @@ class SnpVcfExporter(
                             if s:
                                 alt_alleles.append(s)
                         # If call missing at this site
-                        if include_missing:
-                            if np.all(genotype_data < 0):
-                                gt_string = "/".join("." for _ in genotype_data)
-                            elif genotype_data[0] < 0:
-                                gt_string = f"./{int(genotype_data[1])}"
-                            elif genotype_data[1] < 0:
-                                gt_string = f"{int(genotype_data[0])}/."
-                        else:
-                            gt_string = "/".join(
-                                str(int(allele)) for allele in genotype_data
-                            )
+                        # if include_missing:
+                        #     if np.all(genotype_data < 0):
+                        #         gt_string = "/".join("." for _ in genotype_data)
+                        #     elif genotype_data[0] < 0:
+                        #         gt_string = f"./{int(genotype_data[1])}"
+                        #     elif genotype_data[1] < 0:
+                        #         gt_string = f"{int(genotype_data[0])}/."
+                        #     else:
+                        #         gt_string = "/".join(
+                        #             str(int(allele)) for allele in genotype_data
+                        #         )
+                        # else:
+                        #     gt_string = "/".join(
+                        #         str(int(allele)) for allele in genotype_data
+                        #     )
+                        # use conditional assignment instead of multiple conditionals for missingnessß
+                        gt_string = "/".join(
+                            "." if a < 0 else str(int(a)) for a in genotype_data
+                        )
                         sample_values = [gt_string]
                         # GQ.
                         if include_gq:
                             if variant_chunk_data.gq_chunk is not None:
                                 sample_values.append(
-                                    _format_int(variant_chunk_data.gq_chunk[j, 0])
+                                    _format_int(
+                                        variant_chunk_data.gq_chunk[
+                                            genotype_chunk_index, 0
+                                        ]
+                                    )
                                 )
                             else:
                                 sample_values.append(".")
                         # AD.
                         if include_ad:
                             if variant_chunk_data.ad_chunk is not None:
-                                ad_values = variant_chunk_data.ad_chunk[j, 0]
+                                ad_values = variant_chunk_data.ad_chunk[
+                                    genotype_chunk_index, 0
+                                ]
                                 sample_values.append(
                                     ",".join(_format_int(value) for value in ad_values)
                                 )
@@ -260,7 +278,9 @@ class SnpVcfExporter(
                         # MQ. Spec differs (Integer) differs from format needed for bcftools etc
                         if include_mq:
                             if variant_chunk_data.mq_chunk is not None:
-                                value = variant_chunk_data.mq_chunk[j, 0]
+                                value = variant_chunk_data.mq_chunk[
+                                    genotype_chunk_index, 0
+                                ]
                                 sample_values.append(
                                     "."
                                     if math.isnan(value) or value < 0
