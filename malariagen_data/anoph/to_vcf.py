@@ -205,18 +205,19 @@ class SnpVcfExporter(
                     debug(f"Preparing VCF lines for current chunk {ci}")
                     lines = []
                     gt_chunk_array = variant_chunk_data.gt_chunk[:, 0, :]
-                    # sites where sample isn't ref
-                    keep = (gt_chunk_array > 0).any(axis=1)
+                    # sites where sample has alt allele
+                    has_alt = (gt_chunk_array > 0).any(axis=1)
+                    # sites where sample has missing call
+                    has_missing = (gt_chunk_array < 0).any(axis=1)
                     if include_missing:
-                        # in place or to include missing calls, indicated by -1
-                        keep |= (gt_chunk_array < 0).any(axis=1)
+                        keep = has_alt | has_missing
+                    else:
+                        # drop partial calls such as 1/. as well as fully missing calls
+                        keep = has_alt & ~has_missing
                     for genotype_chunk_index in np.nonzero(keep)[0]:
                         genotype_data = variant_chunk_data.gt_chunk[
                             genotype_chunk_index, 0
                         ]
-                        # this site is homozygous reference call, skip it
-                        # if np.array_equal(genotype_data, (0, 0)):
-                        #     continue
                         chrom = contigs[
                             variant_chunk_data.contig_chunk[genotype_chunk_index]
                         ]
