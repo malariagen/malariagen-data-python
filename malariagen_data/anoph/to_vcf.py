@@ -233,23 +233,8 @@ class SnpVcfExporter(
                             s = a.decode() if hasattr(a, "decode") else str(a)
                             if s:
                                 alt_alleles.append(s)
-                        # If call missing at this site
-                        # if include_missing:
-                        #     if np.all(genotype_data < 0):
-                        #         gt_string = "/".join("." for _ in genotype_data)
-                        #     elif genotype_data[0] < 0:
-                        #         gt_string = f"./{int(genotype_data[1])}"
-                        #     elif genotype_data[1] < 0:
-                        #         gt_string = f"{int(genotype_data[0])}/."
-                        #     else:
-                        #         gt_string = "/".join(
-                        #             str(int(allele)) for allele in genotype_data
-                        #         )
-                        # else:
-                        #     gt_string = "/".join(
-                        #         str(int(allele)) for allele in genotype_data
-                        #     )
-                        # use conditional assignment instead of multiple conditionals for missingnessß
+                        # make genotype string, include_missing taken into accout
+                        # by specification of "keep"
                         gt_string = "/".join(
                             "." if a < 0 else str(int(a)) for a in genotype_data
                         )
