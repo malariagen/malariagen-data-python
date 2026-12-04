@@ -10,6 +10,7 @@ import pandas as pd
 import plotly.express as px  # type: ignore
 import plotly.graph_objects as go  # type: ignore
 from numpydoc_decorator import doc  # type: ignore
+import re
 
 from .anoph.safe_query import validate_query
 
@@ -1280,6 +1281,12 @@ class AnophelesDataResource(
                         .str.replace(r"\W", "", regex=True)
                     )
 
+                    eq_dict = {
+                        c: re.compile("[\W_]+").sub("", c)
+                        for c in df_haps[color_column].unique()
+                    }
+                    eq_dict["<NA>"] = "<NA>"
+
                     # extract all unique values of the color column
                     color_values = df_haps["_partition"].fillna("<NA>").unique()
                     color_values_mapping = dict(
@@ -1309,12 +1316,22 @@ class AnophelesDataResource(
                             r"\W", "", regex=True
                         )
 
+                    eq_dict = {c: c for c in df_haps["_partition"].unique()}
+                    eq_dict["<NA>"] = "<NA>"
+
                     # extract all unique values of the color column
                     color_values = df_haps["_partition"].fillna("<NA>").unique()
                     # For mapping case, use _partition values directly as they're already the labels
                     color_values_mapping = dict(
                         zip(df_haps["_partition"], df_haps["_partition"])
                     )
+                    color_values_mapping_flipped = {
+                        v: k for k, v in color_values_mapping.items()
+                    }
+                    color_discrete_map = {
+                        color_values_mapping_flipped[v]: c
+                        for v, c in color_discrete_map.items()
+                    }
                     color_values_mapping["<NA>"] = "black"
                     color_values_display = [
                         color_values_mapping[c] for c in color_values
@@ -1346,8 +1363,9 @@ class AnophelesDataResource(
                 del color_discrete_map
                 del color_discrete_sequence
                 del category_orders
+
                 color_discrete_map_display = {
-                    color_values_mapping[v]: c
+                    color_values_mapping[eq_dict[v]]: c
                     for v, c in color_discrete_map_prepped.items()
                 }
 
@@ -1384,7 +1402,7 @@ class AnophelesDataResource(
                 node_style[f"pie-{i + 1}-background-color"] = c
                 node_style[
                     f"pie-{i + 1}-background-size"
-                ] = f"mapData({v}, 0, 100, 0, 100)"
+                ] = f"mapData({eq_dict[v]}, 0, 100, 0, 100)"
         node_stylesheet = {
             "selector": "node",
             "style": node_style,
