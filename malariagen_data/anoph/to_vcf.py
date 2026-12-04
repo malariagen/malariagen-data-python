@@ -14,7 +14,7 @@ from .snp_data import AnophelesSnpData
 from . import base_params
 from . import plink_params
 from . import vcf_params
-from ..util import _parse_multi_region
+from ..util import _check_types, _parse_multi_region
 
 
 @dataclass
@@ -71,6 +71,7 @@ class SnpVcfExporter(
         # to the superclass constructor.
         super().__init__(**kwargs)
 
+    @_check_types
     @doc(
         summary="""
             Extract SNP calls for sample and export to Variant Call Format (VCF).
@@ -97,7 +98,7 @@ class SnpVcfExporter(
         sample_id: base_params.sample_id,
         site_mask: Optional[base_params.site_mask] = None,
         max_region_size: vcf_params.vcf_max_region_size = 1_000_000,
-        include_missing: vcf_params.vcf_include_missing = True,
+        include_missing: vcf_params.vcf_include_missing = False,
         inline_array: base_params.inline_array = base_params.inline_array_default,
         chunks: base_params.chunks = base_params.native_chunks,
         overwrite: plink_params.overwrite = False,

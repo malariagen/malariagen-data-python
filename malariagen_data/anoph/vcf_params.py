@@ -1,11 +1,12 @@
 """Parameters for VCF exporter functions."""
 
-from typing import Optional, Tuple
+import os
+from typing import Optional, Tuple, Union
 
 from typing_extensions import Annotated, TypeAlias
 
 vcf_output_path: TypeAlias = Annotated[
-    str,
+    Union[str, os.PathLike],
     """
     Path to write the VCF output file. Use a `.vcf.gz` extension to enable
     gzip compression.
