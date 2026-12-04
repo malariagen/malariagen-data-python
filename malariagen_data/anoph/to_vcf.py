@@ -203,12 +203,12 @@ class SnpVcfExporter(
                     )
                     debug(f"Preparing VCF lines for current chunk {ci}")
                     lines = []
-                    gt = variant_chunk_data.gt_chunk[:, 0, :]
+                    gt_chunk_array = variant_chunk_data.gt_chunk[:, 0, :]
                     # sites where sample isn't ref
-                    keep = np.nonzero((gt > 0).any(axis=1))[0]
+                    keep = np.nonzero((gt_chunk_array > 0).any(axis=1))[0]
                     if include_missing:
                         # in place or to include missing calls, indicated by -1
-                        keep |= (gt < 0).any(axis=1)
+                        keep |= (gt_chunk_array < 0).any(axis=1)
                     for j in keep:
                         genotype_data = variant_chunk_data.gt_chunk[j, 0]
                         # this site is homozygous reference call, skip it
@@ -230,14 +230,16 @@ class SnpVcfExporter(
                         # If call missing at this site
                         if include_missing:
                             if np.all(genotype_data < 0):
-                                gt = "/".join("." for _ in genotype_data)
+                                gt_string = "/".join("." for _ in genotype_data)
                             elif genotype_data[0] < 0:
-                                gt = f"./{int(genotype_data[1])}"
+                                gt_string = f"./{int(genotype_data[1])}"
                             elif genotype_data[1] < 0:
-                                gt = f"{int(genotype_data[0])}/."
+                                gt_string = f"{int(genotype_data[0])}/."
                         else:
-                            gt = "/".join(str(int(allele)) for allele in genotype_data)
-                        sample_values = [gt]
+                            gt_string = "/".join(
+                                str(int(allele)) for allele in genotype_data
+                            )
+                        sample_values = [gt_string]
                         # GQ.
                         if include_gq:
                             if variant_chunk_data.gq_chunk is not None:
