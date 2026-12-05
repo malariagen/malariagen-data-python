@@ -12,7 +12,7 @@ from . import (
     map_params,
 )
 from ..util import _check_types
-from .base import AnophelesBase
+from .map_base import AnophelesMapBase
 
 
 def _prep_samples_for_cohort_grouping(
@@ -248,7 +248,7 @@ def _make_sample_periods_year_vectorized(df_samples):
     return out
 
 
-class AnophelesFrequencyAnalysis(AnophelesBase):
+class AnophelesFrequencyAnalysis(AnophelesMapBase):
     def __init__(
         self,
         **kwargs,
@@ -683,7 +683,6 @@ class AnophelesFrequencyAnalysis(AnophelesBase):
         title: Optional[Union[bool, str]] = True,
         epilogue: Union[bool, str] = True,
     ):
-        import ipyleaflet
         import ipywidgets
 
         # Handle title.
@@ -691,7 +690,7 @@ class AnophelesFrequencyAnalysis(AnophelesBase):
             title = ds.attrs.get("title", None)
 
         # Create a map.
-        freq_map = ipyleaflet.Map(center=center, zoom=zoom)
+        freq_map = self._create_map(center=center, zoom=zoom)
 
         # Set up interactive controls.
         variants = ds["variant_label"].values
