@@ -1281,11 +1281,12 @@ class AnophelesDataResource(
                         .str.replace(r"\W", "", regex=True)
                     )
 
-                    eq_dict = {
-                        c: re.compile("[\W_]+").sub("", c)
-                        for c in df_haps[color_column].unique()
-                    }
-                    eq_dict["<NA>"] = "<NA>"
+                    if color_discrete_map is not None:
+                        color_discrete_map = {
+                            re.compile("[\W]+").sub("", k): color_discrete_map[k]
+                            for k in color_discrete_map.keys()
+                        }
+                        color_discrete_map["<NA>"] = "<NA>"
 
                     # extract all unique values of the color column
                     color_values = df_haps["_partition"].fillna("<NA>").unique()
@@ -1315,9 +1316,6 @@ class AnophelesDataResource(
                         df_haps["_partition"] = df_haps["_partition"].str.replace(
                             r"\W", "", regex=True
                         )
-
-                    eq_dict = {c: c for c in df_haps["_partition"].unique()}
-                    eq_dict["<NA>"] = "<NA>"
 
                     # extract all unique values of the color column
                     color_values = df_haps["_partition"].fillna("<NA>").unique()
@@ -1357,8 +1355,10 @@ class AnophelesDataResource(
                 del color_discrete_sequence
                 del category_orders
 
+                print(color_discrete_map_prepped.items())
+
                 color_discrete_map_display = {
-                    color_values_mapping[eq_dict[v]]: c
+                    color_values_mapping[v]: c
                     for v, c in color_discrete_map_prepped.items()
                 }
 
@@ -1395,7 +1395,7 @@ class AnophelesDataResource(
                 node_style[f"pie-{i + 1}-background-color"] = c
                 node_style[
                     f"pie-{i + 1}-background-size"
-                ] = f"mapData({eq_dict[v]}, 0, 100, 0, 100)"
+                ] = f"mapData({v}, 0, 100, 0, 100)"
         node_stylesheet = {
             "selector": "node",
             "style": node_style,
