@@ -20,7 +20,7 @@ dependencies = [
     "google-auth",
     "biopython",
     "scikit-allel>=1.3.13",
-    "xarray",
+    "xarray<2026.9",
     "plotly",
     "bokeh>=3.7.0",
     "statsmodels>=0.14.2",
@@ -103,7 +103,7 @@ s3fs = "*"
 google-auth = "*"
 BioPython = "*"
 scikit-allel = ">=1.3.13"
-xarray = "*"
+xarray = "<2026.9"
 plotly = "*"
 # https://github.com/malariagen/malariagen-data-python/issues/845
 # https://github.com/malariagen/malariagen-data-python/issues/734
