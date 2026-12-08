@@ -90,7 +90,7 @@ poetry python install 3.13
 ## 5. Create development environment
 
 ```bash
-poetry env use 3.12
+poetry env use 3.13
 poetry install --extras dev
 ```
 

@@ -6491,4 +6491,4 @@ test = ["pytest", "pytest-cases", "pytest-cov", "pytest-mock", "pytest-xdist"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<3.14"
-content-hash = "1abfd10738000f963c7e24f309f2f4a1bc595abbaa830c06468adf6b4c293a1d"
+content-hash = "d19df3ea0b9221f85ce35b5434fbe81e9da0c800e214b8a513ef3a607a31222d"
