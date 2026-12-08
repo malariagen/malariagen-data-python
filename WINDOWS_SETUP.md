@@ -13,7 +13,7 @@ cd malariagen-data-python
 
 ## 2. Install Python
 
-Download and install Python 3.10 from the official website:
+Download and install Python 3.13 from the official website:
 https://www.python.org/downloads/windows/
 
 During installation, check the box that says Add Python to PATH

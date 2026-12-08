@@ -40,6 +40,7 @@ dependencies = [
     "yaspin",
     "anjl>=1.2.0",
     "bed-reader>=1.1.0",
+    "ipykernel (>=7.4.0,<8.0.0)",
 ]
 
 [project.optional-dependencies]

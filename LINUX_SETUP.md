@@ -78,13 +78,13 @@ If you prefer to reload the shell in-place, run:
 exec bash
 ```
 
-## 4. Install Poetry and Python 3.12
+## 4. Install Poetry and Python 3.13
 
 The package requires `>=3.10,<3.14`. We use Poetry's built-in installer to handle the Python version universally across all distributions.
 
 ```bash
 pipx install poetry
-poetry python install 3.12
+poetry python install 3.13
 ```
 
 ## 5. Create development environment
