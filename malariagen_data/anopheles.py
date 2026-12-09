@@ -1280,6 +1280,7 @@ class AnophelesDataResource(
                         .astype(str)
                         .str.replace(r"\W", "", regex=True)
                     )
+                    df_haps["_partition2"] = df_haps["_partition"]
 
                     if color_discrete_map is not None:
                         color_discrete_map = {
@@ -1309,11 +1310,11 @@ class AnophelesDataResource(
                         # Validate and apply the query to matching rows
                         validate_query(query)
                         mask = df_haps.eval(query)
-                        df_haps.loc[mask, "_partition"] = label
+                        df_haps.loc[mask, "_partition2"] = label
 
                     # Clean up the _partition column to avoid issues with special characters
-                    if df_haps["_partition"].notna().any():
-                        df_haps["_partition"] = df_haps["_partition"].str.replace(
+                    if df_haps["_partition2"].notna().any():
+                        df_haps["_partition"] = df_haps["_partition2"].str.replace(
                             r"\W", "", regex=True
                         )
 
@@ -1321,7 +1322,7 @@ class AnophelesDataResource(
                     color_values = df_haps["_partition"].fillna("<NA>").unique()
                     # For mapping case, use _partition values directly as they're already the labels
                     color_values_mapping = dict(
-                        zip(df_haps["_partition"], df_haps["_partition"])
+                        zip(df_haps["_partition"], df_haps["_partition2"])
                     )
                     color_values_mapping["<NA>"] = "black"
                     color_values_display = [
@@ -1355,11 +1356,14 @@ class AnophelesDataResource(
                 del color_discrete_sequence
                 del category_orders
 
-                print(color_discrete_map_prepped.items())
-
                 color_discrete_map_display = {
                     color_values_mapping[v]: c
                     for v, c in color_discrete_map_prepped.items()
+                }
+
+                color_discrete_map_prepped = {
+                    re.compile("[\W]+").sub("", k): color_discrete_map_prepped[k]
+                    for k in color_discrete_map_prepped.keys()
                 }
 
         debug("construct graph")
@@ -1421,7 +1425,9 @@ class AnophelesDataResource(
         debug("create figure legend")
         if color is not None:
             legend_fig = _plotly_discrete_legend(
-                color="_partition",  # Changed from color=color
+                color=color
+                if isinstance(color, str)
+                else "color",  # Changed from color=color
                 color_values=color_values_display,
                 color_discrete_map=color_discrete_map_display,
                 category_orders=category_orders_prepped,
