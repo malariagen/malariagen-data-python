@@ -15,6 +15,7 @@ dependencies = [
     "dask[array]",
     "distributed",
     "fsspec",
+    "fsspec[http]<=2026.6.0,>=2023.1.0",
     "gcsfs",
     "s3fs",
     "google-auth",
