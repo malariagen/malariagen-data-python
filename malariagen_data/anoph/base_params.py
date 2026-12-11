@@ -115,6 +115,11 @@ samples: TypeAlias = Annotated[
     "Sample identifier or index within sample set. Multiple values can also be provided as a list or tuple.",
 ]
 
+sample_id: TypeAlias = Annotated[
+    str,
+    "Sample identifier, e.g., 'AR0047-C'.",
+]
+
 
 def _validate_sample_selection_params(
     *,
