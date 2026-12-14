@@ -291,7 +291,7 @@ class SnpVcfExporter(
                         lines.append("\t".join(record) + "\n")
                     f.write("".join(lines).encode())
 
-        return str(output_path)
+        return output_path
 
     def _get_chunks(
         self,
