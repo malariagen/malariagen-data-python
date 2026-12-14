@@ -2,7 +2,7 @@ import os
 import math
 from datetime import date
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Union
 import dask
 import dask.array as da
 import xarray as xr
@@ -103,9 +103,9 @@ class SnpVcfExporter(
         chunks: base_params.chunks = base_params.native_chunks,
         overwrite: plink_params.overwrite = False,
         fields: vcf_params.vcf_fields = ("GT",),
-    ) -> str:
+    ) -> Union[str, os.PathLike]:
         debug = self._log.debug
-        if not output_path.endswith(".vcf.gz"):
+        if not str(output_path).endswith(".vcf.gz"):
             raise ValueError(
                 "output_path must end with .vcf.gz: output is BGZF-compressed."
             )
@@ -291,7 +291,7 @@ class SnpVcfExporter(
                         lines.append("\t".join(record) + "\n")
                     f.write("".join(lines).encode())
 
-        return output_path
+        return str(output_path)
 
     def _get_chunks(
         self,
