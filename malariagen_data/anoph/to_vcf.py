@@ -191,7 +191,7 @@ class SnpVcfExporter(
             chunk_sizes = gt_data.chunks[0]
             offsets = np.cumsum((0,) + chunk_sizes)
             # Write records in chunks.
-            with self._spinner(f"Write VCF ({ds.sizes['variants']} variants)"):
+            with self._spinner(f"Collate VCF data from {ds.sizes['variants']} bases"):
                 for ci in range(len(chunk_sizes)):
                     variant_chunk_data = self._get_chunks(
                         ci,
