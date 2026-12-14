@@ -129,9 +129,8 @@ class AnophelesIgv(
         }
         if snp_vcf_path is not None:
             # Embed the local VCF, e.g. from snp_calls_to_vcf(), in the track
-            # as a data URI, so it doesn't need to be served over HTTP (which
-            # isn't possible in all notebook environments, e.g. VS Code). It
-            # has no index, so IGV loads it in full.
+            # as a data URI
+            # It has no index, so IGV loads it in full.
             snp_track["url"] = _vcf_data_uri(snp_vcf_path)
             snp_track["indexed"] = False
         else:
