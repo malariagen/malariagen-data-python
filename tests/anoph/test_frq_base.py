@@ -216,3 +216,17 @@ class TestPlotFrequenciesTimeSeriesMissingCI:
             None, ds, show=False
         )
         assert isinstance(fig, go.Figure)
+
+
+def test_missing_taxon_values_are_preserved():
+    df = _make_test_df()
+    df.loc[0, "taxon"] = None
+
+    result = _prep_samples_for_cohort_grouping(
+        df_samples=df,
+        area_by="admin1_iso",
+        period_by="year",
+        taxon_by="taxon",
+    )
+
+    assert pd.isna(result["taxon"].iloc[0])
