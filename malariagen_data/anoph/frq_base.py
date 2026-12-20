@@ -38,17 +38,15 @@ def _prep_samples_for_cohort_grouping(
     if filter_unassigned:
         # Remove samples with "intermediate" or "unassigned" taxon values,
         # as we only want cohorts with clean taxon calls.
-        loc_intermediate_taxon = (
-            df_samples[taxon_by].str.startswith("intermediate").fillna(False)
+        loc_intermediate_taxon = df_samples[taxon_by].str.startswith(
+            "intermediate", na=False
         )
         df_samples.loc[loc_intermediate_taxon, taxon_by] = None
-        loc_unassigned_taxon = (
-            df_samples[taxon_by].str.startswith("unassigned").fillna(False)
+        loc_unassigned_taxon = df_samples[taxon_by].str.startswith(
+            "unassigned", na=False
         )
         df_samples.loc[loc_unassigned_taxon, taxon_by] = None
-
     # Add period column.
-
     # Map supported period_by values to vectorized functions that create Period arrays.
     period_by_funcs_vectorized = {
         "year": _make_sample_periods_year_vectorized,
