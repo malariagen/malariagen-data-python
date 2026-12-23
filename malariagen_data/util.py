@@ -131,6 +131,13 @@ class SafeStore(BaseStore):
             # rather than filling.
             raise FileNotFoundError(e)
 
+    def getitems(self, keys, *, contexts):
+        # The default BaseStore.getitems checks `k in self` before reading
+        # each key, and since there is no __contains__ that check falls back
+        # to __getitem__, so every chunk was fetched twice. Read each key
+        # once; a missing chunk still raises FileNotFoundError.
+        return {k: self[k] for k in keys}
+
     def __getattr__(self, attr):
         if attr == "__setstate__":
             # Special method called during unpickling, don't pass through.
