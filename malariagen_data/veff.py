@@ -479,6 +479,24 @@ def _get_aa_change(ann, chrom, pos, ref, alt, cds, cdss):
     )
 
 
+def _get_spliced_cds(ann, chrom, cdss):
+    """Join all CDS segments into one sequence, in transcript orientation.
+
+    Two genomic bases after the last segment are included, so that a frame shift
+    near the end of the CDS can still be completed to a whole codon.
+    """
+    cdss = sorted(cdss, key=operator.attrgetter("start"))
+    seq = "".join(ann.get_ref_seq(chrom, c.start, c.end) for c in cdss)
+
+    if cdss[0].strand == "+":
+        end = cdss[-1].end
+        return seq + ann.get_ref_seq(chrom, end + 1, end + 2)
+
+    start = cdss[0].start
+    seq = ann.get_ref_seq(chrom, max(start - 2, 1), start - 1) + seq
+    return str(Seq(seq).reverse_complement())
+
+
 def _get_codon_change(ann, chrom, pos, ref, alt, cds, cdss):
     # obtain reference allele coords relative to coding sequence
     ref_start, ref_stop = ann.get_ref_allele_coords(chrom, pos, ref)
@@ -487,68 +505,22 @@ def _get_codon_change(ann, chrom, pos, ref, alt, cds, cdss):
     # calculate position of reference allele start within codon
     ref_start_phase = ref_cds_start % 3
 
-    if cds.strand == "+":
-        # obtain any previous nucleotides to complete the first codon
-        prefix = ann.get_ref_seq(
-            chrom=chrom, start=ref_start - ref_start_phase, stop=ref_start - 1
-        ).lower()
+    # use the spliced coding sequence, so that a codon split by an intron is
+    # completed from the neighbouring CDS segment and not from the intron
+    cds_seq = _get_spliced_cds(ann, chrom, cdss)
+    if cds.strand == "-":
+        ref = str(Seq(ref).reverse_complement())
+        alt = str(Seq(alt).reverse_complement())
 
-        # begin constructing reference and alternate codon sequences
-        ref_codon = prefix + ref
-        alt_codon = prefix + alt
+    # obtain any previous nucleotides to complete the first codon
+    prefix = cds_seq[ref_cds_start - ref_start_phase : ref_cds_start].lower()
+    ref_codon = prefix + ref
+    alt_codon = prefix + alt
 
-        # obtain any subsequence nucleotides to complete the last codon
-        if len(ref_codon) % 3:
-            ref_stop_phase = len(ref_codon) % 3
-            suffix = ann.get_ref_seq(
-                chrom=chrom, start=ref_stop + 1, stop=ref_stop + 3 - ref_stop_phase
-            )
-            suffix = str(suffix).lower()
-            ref_codon += suffix
-
-        if len(alt_codon) % 3:
-            alt_stop_phase = len(alt_codon) % 3
-            suffix = ann.get_ref_seq(
-                chrom=chrom, start=ref_stop + 1, stop=ref_stop + 3 - alt_stop_phase
-            ).lower()
-            alt_codon += suffix
-
-    else:
-        # N.B., we are on the reverse strand, so position reported for
-        # variant is actually position at the *end* of the reference allele
-        # which is particularly important for deletions
-
-        # we will construct everything for the forward strand (i.e., back-to-
-        # front) then take reverse complement afterwards at the end of this
-        # code block
-
-        # obtain any previous nucleotides to complete the first codon
-        prefix = ann.get_ref_seq(
-            chrom=chrom, start=ref_stop + 1, stop=ref_stop + ref_start_phase
-        ).lower()
-
-        # begin constructing reference and alternate codon sequences
-        ref_codon = ref + prefix
-        alt_codon = alt + prefix
-
-        # obtain any subsequence nucleotides to complete the last codon
-        if len(ref_codon) % 3:
-            ref_stop_phase = len(ref_codon) % 3
-            suffix = ann.get_ref_seq(
-                chrom=chrom, start=ref_start - 3 + ref_stop_phase, stop=ref_start - 1
-            ).lower()
-            ref_codon = suffix + ref_codon
-
-        if len(alt_codon) % 3:
-            alt_stop_phase = len(alt_codon) % 3
-            suffix = ann.get_ref_seq(
-                chrom=chrom, start=ref_start - 3 + alt_stop_phase, stop=ref_start - 1
-            ).lower()
-            alt_codon = suffix + alt_codon
-
-        # take reverse complement
-        ref_codon = str(Seq(ref_codon).reverse_complement())
-        alt_codon = str(Seq(alt_codon).reverse_complement())
+    # obtain any subsequent nucleotides to complete the last codon
+    following = cds_seq[ref_cds_stop + 1 : ref_cds_stop + 3].lower()
+    ref_codon += following[: -len(ref_codon) % 3]
+    alt_codon += following[: -len(alt_codon) % 3]
 
     return ref_cds_start, ref_cds_stop, ref_start_phase, ref_codon, alt_codon
 
