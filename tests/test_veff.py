@@ -683,3 +683,102 @@ class TestPerInstanceCacheIsolation:
         ann1.clear_genome_cache()
         assert ann1._load_genome_seq.cache_info().currsize == 0
         assert ann2._load_genome_seq.cache_info().currsize == 1
+
+
+# ── TestSplitCodon ───────────────────────────────────────────────────────────
+
+
+def test_codon_split_by_intron_forward():
+    genome_seq = (
+        "AAA"  # flanking: positions 1-3
+        "ATGGC"  # exon 1: positions 4-8
+        "AAAAAAAA"  # intron: positions 9-16
+        "TTAA"  # exon 2: positions 17-20
+        "AAA"  # flanking
+    )
+    base = {"contig": "chr1", "strand": "+"}
+    exon1 = {**base, "start": 4, "end": 8, "Parent": "tx_test"}
+    exon2 = {**base, "start": 17, "end": 20, "Parent": "tx_test"}
+    features = make_features(
+        [
+            {
+                **base,
+                "type": "mRNA",
+                "start": 4,
+                "end": 20,
+                "ID": "tx_test",
+                "Parent": "gene_test",
+            },
+            {**exon1, "type": "exon", "ID": "exon1"},
+            {**exon1, "type": "CDS", "ID": "cds1"},
+            {**exon2, "type": "exon", "ID": "exon2"},
+            {**exon2, "type": "CDS", "ID": "cds2"},
+        ]
+    )
+    ann = Annotator(make_genome(("chr1", genome_seq)), features)
+
+    # GC|T -> GA|T, where | is the intron
+    row = _run(ann, "tx_test", 8, "C", "A")
+
+    assert row["ref_codon"] == "gCt"
+    assert row["alt_codon"] == "gAt"
+    assert row["aa_change"] == "A2D"
+
+
+def _split_codon_annotator(cut, strand):
+    """Gene coding for ATG GCT TAA (M A *), with an intron after `cut` bases."""
+    coding, intron = "ATGGCTTAA", "GTAAAAAAAC"
+    seq = "AAA" + coding[:cut] + intron + coding[cut:] + "AAA"
+    spans = [(4, 3 + cut), (4 + cut + len(intron), 3 + len(intron) + len(coding))]
+    if strand == "-":
+        n = len(seq)
+        seq = seq.translate(str.maketrans("ACGT", "TGCA"))[::-1]
+        spans = sorted((n + 1 - end, n + 1 - start) for start, end in spans)
+    base = {"contig": "chr1", "strand": strand}
+    rows = [
+        {
+            **base,
+            "type": "mRNA",
+            "start": spans[0][0],
+            "end": spans[1][1],
+            "ID": "tx",
+            "Parent": "gene",
+        }
+    ]
+    for i, (start, end) in enumerate(spans):
+        for kind in ("exon", "CDS"):
+            rows.append(
+                {
+                    **base,
+                    "type": kind,
+                    "start": start,
+                    "end": end,
+                    "ID": f"{kind}{i}",
+                    "Parent": "tx",
+                }
+            )
+    return Annotator(make_genome(("chr1", seq)), make_features(rows)), len(seq)
+
+
+@pytest.mark.parametrize("strand", ["+", "-"])
+@pytest.mark.parametrize(
+    "cut, index, ref, alt, ref_codon, alt_codon, aa_change",
+    [
+        # cut after codon letter 1: G | CT
+        (4, 3, "G", "A", "Gct", "Act", "A2T"),
+        (4, 4, "C", "A", "gCt", "gAt", "A2D"),
+        # cut after codon letter 2: GC | T
+        (5, 4, "C", "A", "gCt", "gAt", "A2D"),
+        (5, 5, "T", "C", "gcT", "gcC", "A2A"),
+    ],
+)
+def test_split_codon(strand, cut, index, ref, alt, ref_codon, alt_codon, aa_change):
+    ann, n = _split_codon_annotator(cut, strand)
+    pos = 4 + index + (10 if index >= cut else 0)
+    if strand == "-":
+        comp = dict(zip("ACGT", "TGCA"))
+        pos, ref, alt = n + 1 - pos, comp[ref], comp[alt]
+    row = _run(ann, "tx", pos, ref, alt)
+    assert row["ref_codon"] == ref_codon
+    assert row["alt_codon"] == alt_codon
+    assert row["aa_change"] == aa_change
