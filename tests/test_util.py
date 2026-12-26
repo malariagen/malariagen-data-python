@@ -1,8 +1,9 @@
 """Tests for Region.__repr__ and CacheMiss.__repr__ / default message."""
 
 import pytest
+import zarr
 
-from malariagen_data.util import CacheMiss, Region
+from malariagen_data.util import CacheMiss, Region, SafeStore
 
 
 # ---------------------------------------------------------------------------
@@ -61,3 +62,43 @@ def test_cache_miss_is_exception():
         raise CacheMiss("lookup_key")
     assert "lookup_key" in str(exc_info.value)
     assert repr(exc_info.value) == "CacheMiss('lookup_key')"
+
+# ---------------------------------------------------------------------------
+# SafeStore
+# ---------------------------------------------------------------------------
+
+
+class _CountingStore(dict):
+    """Store that records every chunk read."""
+
+    def __init__(self):
+        super().__init__()
+        self.reads = []
+
+    def __getitem__(self, key):
+        self.reads.append(key)
+        return super().__getitem__(key)
+
+
+def test_safe_store_reads_each_chunk_once():
+    store = _CountingStore()
+    zarr.open_array(store, mode="w", shape=(10,), chunks=(5,), dtype="i1")[:] = 1
+    array = zarr.open_array(SafeStore(store), mode="r")
+    store.reads.clear()
+
+    data = array[:]
+
+    assert int(data.sum()) == 10
+    # zarr's getitems checks membership before reading, so a missing
+    # __contains__ makes every chunk download twice.
+    assert store.reads == ["0", "1"]
+
+
+def test_safe_store_contains_does_not_read():
+    store = _CountingStore()
+    store["a"] = b"x"
+    safe = SafeStore(store)
+
+    assert "a" in safe
+    assert "b" not in safe
+    assert store.reads == []
