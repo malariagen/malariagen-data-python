@@ -138,6 +138,12 @@ class SafeStore(BaseStore):
         # Pass through all other attribute access to the wrapped store.
         return getattr(self._store, attr)
 
+    def __contains__(self, key):
+        # Answer membership checks without reading the chunk, otherwise zarr's
+        # getitems (which does `k in self` before `self[k]`) downloads every
+        # chunk twice.
+        return key in self._store
+
     def __iter__(self):
         return iter(self._store)
 
