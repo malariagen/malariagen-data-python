@@ -1,3 +1,6 @@
+from contextlib import nullcontext
+
+import dask.array as da
 import numpy as np
 import pandas as pd
 from pandas.testing import assert_frame_equal
@@ -14,7 +17,10 @@ from malariagen_data import amin1 as _amin1
 from malariagen_data import as1 as _as1
 
 
-from malariagen_data.anoph.snp_frq import AnophelesSnpFrequencyAnalysis
+from malariagen_data.anoph.snp_frq import (
+    AnophelesSnpFrequencyAnalysis,
+    _melt_gt_counts,
+)
 from malariagen_data.util import _compare_series_like
 from .test_frq import (
     check_plot_frequencies_heatmap,
@@ -1621,3 +1627,62 @@ def test_allele_frequencies_advanced_with_dup_samples(
         api=api,
         sample_sets=sample_sets,
     )
+
+
+def test_melt_gt_counts_uses_alt_allele_stride():
+    """Rows are laid out with one row per alternate allele (GH1398)."""
+    gt_counts = np.zeros((2, 2, 2), dtype=np.int32)
+    gt_counts[0, 0, 1] = 1
+    gt_counts[1, 1, 1] = 2
+    melted = _melt_gt_counts(gt_counts)
+    assert melted.shape == (2, 2)
+    np.testing.assert_array_equal(melted, [[1, 0], [0, 2]])
+
+
+def test_snp_genotype_allele_counts_pads_unobserved_alt_alleles(monkeypatch):
+    """Counts stay aligned with the three alt rows per SNP (GH1398)."""
+    genotypes = np.array([[[0, 1], [0, 0]], [[0, 0], [1, 1]]], dtype="i1")
+    ds_snp = xr.Dataset(
+        data_vars={
+            "call_genotype": (
+                ("variants", "samples", "ploidy"),
+                da.from_array(genotypes, chunks=(2, 2, 2)),
+            ),
+            "variant_contig": ("variants", np.array([0, 0], dtype="i1")),
+            "variant_position": ("variants", np.array([100, 200], dtype="i4")),
+            "variant_allele": (
+                ("variants", "alleles"),
+                np.array([["A", "C", "G", "T"], ["A", "C", "G", "T"]]),
+            ),
+            "sample_id": ("samples", np.array(["s1", "s2"])),
+        },
+        attrs={"contigs": ["2L"]},
+    )
+
+    class FakeAnnotator:
+        def get_effects(self, transcript, variants, progress=None):
+            return None
+
+    class FakeApi:
+        site_mask_ids = ()
+        _snp_effect_annotator = FakeAnnotator()
+        _progress = None
+        _spinner = staticmethod(lambda **kwargs: nullcontext())
+        _dask_progress = staticmethod(lambda **kwargs: nullcontext())
+
+        def snp_calls(self, **kwargs):
+            return ds_snp
+
+        def _snp_df_melt(self, *, ds_snp):
+            return AnophelesSnpFrequencyAnalysis._snp_df_melt(self, ds_snp=ds_snp)
+
+    monkeypatch.setattr(
+        "malariagen_data.anoph.snp_frq._pandas_apply",
+        lambda func, df, columns: pd.Series(["label"] * len(df), index=df.index),
+    )
+    df = AnophelesSnpFrequencyAnalysis.snp_genotype_allele_counts(
+        FakeApi(), transcript="tx", snp_query=None
+    )
+    assert len(df) == 6
+    np.testing.assert_array_equal(df["count_s1"].to_numpy(), [1, 0, 0, 0, 0, 0])
+    np.testing.assert_array_equal(df["count_s2"].to_numpy(), [0, 0, 0, 2, 0, 0])
