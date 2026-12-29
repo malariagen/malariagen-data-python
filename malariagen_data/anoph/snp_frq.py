@@ -900,7 +900,7 @@ class AnophelesSnpFrequencyAnalysis(AnophelesSnpData, AnophelesFrequencyAnalysis
         df_snps = self._snp_df_melt(ds_snp=ds_snp)
 
         # Get allele counts.
-        gt_counts = gt.to_allele_counts()
+        gt_counts = gt.to_allele_counts(max_allele=3)
         gt_counts_melt = _melt_gt_counts(gt_counts.values)
 
         df_counts = pd.DataFrame(
@@ -935,12 +935,13 @@ class AnophelesSnpFrequencyAnalysis(AnophelesSnpData, AnophelesFrequencyAnalysis
 @numba.jit(nopython=True)
 def _melt_gt_counts(gt_counts):
     n_snps, n_samples, n_alleles = gt_counts.shape
-    melted_counts = np.zeros((n_snps * (n_alleles - 1), n_samples), dtype=np.int32)
+    n_alt_alleles = n_alleles - 1
+    melted_counts = np.zeros((n_snps * n_alt_alleles, n_samples), dtype=np.int32)
 
     for i in range(n_snps):
         for j in range(n_samples):
-            for k in range(n_alleles - 1):
-                melted_counts[(i * 3) + k][j] = gt_counts[i][j][k + 1]
+            for k in range(n_alt_alleles):
+                melted_counts[(i * n_alt_alleles) + k][j] = gt_counts[i][j][k + 1]
 
     return melted_counts
 
