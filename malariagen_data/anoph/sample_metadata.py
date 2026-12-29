@@ -1550,7 +1550,7 @@ class AnophelesSampleMetadata(AnophelesBase):
             }
 
         else:
-            color_discrete_map_prepped = color_discrete_map
+            color_discrete_map_prepped = dict(color_discrete_map)
 
         # Consistent color for missing data.
         color_discrete_map_prepped["<NA>"] = "black"

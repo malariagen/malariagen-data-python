@@ -1377,7 +1377,7 @@ def test_setup_sample_colors_plotly(fixture, api):
     )
     assert color_ == "taxon"
     assert isinstance(color_discrete_map_, dict)
-    assert color_discrete_map_ == api._taxon_colors
+    assert color_discrete_map_ == {**api._taxon_colors, "<NA>": "black"}
     assert isinstance(category_orders_, dict)
     assert color_ in category_orders_
 
@@ -1392,7 +1392,7 @@ def test_setup_sample_colors_plotly(fixture, api):
     )
     assert color_ == "taxon"
     assert isinstance(color_discrete_map_, dict)
-    assert color_discrete_map_ == api._taxon_colors
+    assert color_discrete_map_ == {**api._taxon_colors, "<NA>": "black"}
     assert isinstance(category_orders_, dict)
     assert color_ in category_orders_
     assert category_orders_ == {"taxon": ["coluzzii", "gambiae"]}
@@ -1442,6 +1442,24 @@ def test_setup_sample_colors_plotly(fixture, api):
             color_discrete_sequence=None,
             category_orders=None,
         )
+
+
+def test_setup_sample_colors_plotly_does_not_mutate_color_map(ag3_sim_api):
+    df_samples = ag3_sim_api.sample_metadata()
+    color_map = {"Burkina Faso": "blue", "Uganda": "green"}
+    (_, color_discrete_map_, _) = ag3_sim_api._setup_sample_colors_plotly(
+        data=df_samples.copy(),
+        color="country",
+        color_discrete_map=color_map,
+        color_discrete_sequence=None,
+        category_orders=None,
+    )
+    assert color_map == {"Burkina Faso": "blue", "Uganda": "green"}
+    assert color_discrete_map_ == {
+        "Burkina Faso": "blue",
+        "Uganda": "green",
+        "<NA>": "black",
+    }
 
 
 def cohort_data_expected_columns():
