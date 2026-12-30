@@ -691,7 +691,11 @@ class AnophelesFrequencyAnalysis(AnophelesBase):
             title = ds.attrs.get("title", None)
 
         # Create a map.
-        freq_map = ipyleaflet.Map(center=center, zoom=zoom)
+        freq_map = ipyleaflet.Map(
+            center=center,
+            zoom=zoom,
+            basemap=map_params.basemap_abbrevs.get(map_params.basemap_default),
+        )
 
         # Set up interactive controls.
         variants = ds["variant_label"].values

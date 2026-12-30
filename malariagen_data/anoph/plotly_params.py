@@ -215,3 +215,16 @@ scope: TypeAlias = Annotated[
     ],
     "Scope of the map.",
 ]
+
+map_style: TypeAlias = Annotated[
+    Union[str, dict],
+    """
+    Map style passed to plotly.
+    Available values are: 'carto-positron', 'carto-voyager', 'open-street-map', 'white-bg',
+    a MapLibre style URL, or a MapLibre style dict.
+    See https://plotly.com/python/tile-map-layers/ and https://maplibre.org/maplibre-style-spec/. Note that
+    'open-street-map' tiles may be blocked when no Referer header is sent (e.g., VS Code).
+    """,
+]
+
+map_style_default: map_style = "carto-positron"
