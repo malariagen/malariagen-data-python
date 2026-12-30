@@ -28,10 +28,10 @@ from .safe_query import validate_query
 
 from ..util import _check_types
 from . import base_params, map_params, plotly_params
-from .base import AnophelesBase
+from .map_base import AnophelesMapBase
 
 
-class AnophelesSampleMetadata(AnophelesBase):
+class AnophelesSampleMetadata(AnophelesMapBase):
     def __init__(
         self,
         cohorts_analysis: Optional[str] = None,
@@ -1043,12 +1043,6 @@ class AnophelesSampleMetadata(AnophelesBase):
         min_samples: int = 1,
         count_by: str = "taxon",
     ) -> ipyleaflet.Map:
-        # Normalise height and width to string
-        if isinstance(height, int):
-            height = f"{height}px"
-        if isinstance(width, int):
-            width = f"{width}px"
-
         # Load sample metadata.
         df_samples = self.sample_metadata(
             sample_sets=sample_sets,
@@ -1089,36 +1083,15 @@ class AnophelesSampleMetadata(AnophelesBase):
             df_location_aggs, on=location_composite_key, validate="one_to_one"
         )
 
-        # Handle basemap.
-        basemap_abbrevs = map_params.basemap_abbrevs
-
-        # Determine basemap_provider via basemap
-        if isinstance(basemap, str):
-            # Interpret string
-            # Support case-insensitive basemap abbreviations
-            basemap_str = basemap.lower()
-            if basemap_str not in basemap_abbrevs:
-                raise ValueError(
-                    f"Basemap abbreviation not recognised: {basemap_str!r}; try one of {list(basemap_abbrevs.keys())}"
-                )
-            basemap_provider = basemap_abbrevs[basemap_str]
-        elif basemap is None:
-            # Default.
-            basemap_provider = ipyleaflet.basemaps.Esri.WorldImagery
-        else:
-            # Expect dict or TileProvider or TileLayer.
-            basemap_provider = basemap
-
         # Create a map.
-        samples_map = ipyleaflet.Map(
+        samples_map = self._create_map(
             center=center,
             zoom=zoom,
-            basemap=basemap_provider,
+            basemap=self._resolve_basemap(basemap),
+            height=height,
+            width=width,
+            scale_control=True,
         )
-        scale_control = ipyleaflet.ScaleControl(position="bottomleft")
-        samples_map.add(scale_control)
-        samples_map.layout.height = height
-        samples_map.layout.width = width
 
         # Add markers.
         for _, row in df_pivot.reset_index().iterrows():
