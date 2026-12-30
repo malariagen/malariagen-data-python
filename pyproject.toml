@@ -14,7 +14,7 @@ dependencies = [
     "numcodecs>=0.13,<0.16",
     "dask[array]",
     "distributed",
-    "fsspec",
+    "fsspec[http]>=2023.1.0,<=2026.6.0",
     "gcsfs",
     "s3fs",
     "google-auth",
@@ -97,7 +97,7 @@ zarr = ">=2.18.3, <3.0.0"
 numcodecs = ">=0.13, <0.16"
 dask = {version="*", extras=["array"]}
 distributed = "*"
-fsspec = "*"
+fsspec = {version=">=2023.1.0,<=2026.6.0", extras=["http"]}
 gcsfs = "*"
 s3fs = "*"
 google-auth = "*"
